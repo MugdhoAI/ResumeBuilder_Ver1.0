@@ -23,6 +23,10 @@ import {
   SectionHeader,
   TextAreaField,
 } from "@/builder/components/ResumeFormFields";
+import {
+  SaveStatusPill,
+  useUnsavedChangesWarning,
+} from "@/builder/components/SaveStatus";
 import { PricingModal } from "@/components/PricingModal";
 import { createPdfFromJpeg } from "@/lib/pdf-export";
 import {
@@ -58,6 +62,20 @@ type FormErrors = {
 
 const DRAFT_STORAGE_KEY = "ai-resume-builder-draft";
 const SAVED_RESUME_ID_KEY = "ai-resume-builder-saved-resume-id";
+const PENDING_AI_DRAFT_KEY = "pendingAiResumeDraft";
+const AUTO_SAVE_DELAY_MS = 800;
+
+const storeDraft = (draft: string) => {
+  try {
+    localStorage.setItem(DRAFT_STORAGE_KEY, draft);
+    // The AI draft wins on load, so it would hide the edits stored here.
+    localStorage.removeItem(PENDING_AI_DRAFT_KEY);
+    return true;
+  } catch (error) {
+    console.error("Unable to auto-save the draft:", error);
+    return false;
+  }
+};
 
 export default function NewResumePage() {
   const router = useRouter();
@@ -308,7 +326,7 @@ export default function NewResumePage() {
   ]);
 
   useEffect(() => {
-    const pendingAiResume = window.localStorage.getItem("pendingAiResumeDraft");
+    const pendingAiResume = window.localStorage.getItem(PENDING_AI_DRAFT_KEY);
 
     if (!pendingAiResume) {
       return;
@@ -806,7 +824,7 @@ export default function NewResumePage() {
   useEffect(() => {
     const savedResume = localStorage.getItem(DRAFT_STORAGE_KEY);
     const storedResumeId = localStorage.getItem(SAVED_RESUME_ID_KEY);
-    const pendingAiResume = localStorage.getItem("pendingAiResumeDraft");
+    const pendingAiResume = localStorage.getItem(PENDING_AI_DRAFT_KEY);
     setSavedResumeId(storedResumeId);
 
     if (pendingAiResume || !savedResume) {
@@ -848,6 +866,56 @@ export default function NewResumePage() {
       localStorage.removeItem(DRAFT_STORAGE_KEY);
     }
   }, []);
+
+  const draft = JSON.stringify({
+    fullName,
+    jobTitle,
+    email,
+    phone,
+    summary,
+    education,
+    experience,
+    projects,
+    skills,
+    certifications,
+  });
+  const [storedDraft, setStoredDraft] = useState<string | null>(null);
+  const unsavedDraftRef = useRef<string | null>(null);
+
+  // Stored drafts are restored before the session check ends, so this is the
+  // first version the user can edit.
+  if (!isCheckingSession && storedDraft === null) {
+    setStoredDraft(draft);
+  }
+
+  const hasUnsavedChanges = storedDraft !== null && draft !== storedDraft;
+  useUnsavedChangesWarning(hasUnsavedChanges);
+
+  useEffect(() => {
+    unsavedDraftRef.current = hasUnsavedChanges ? draft : null;
+
+    if (!hasUnsavedChanges) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      if (storeDraft(draft)) {
+        setStoredDraft(draft);
+      }
+    }, AUTO_SAVE_DELAY_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [draft, hasUnsavedChanges]);
+
+  // Leaving through an in-app link does not fire beforeunload.
+  useEffect(
+    () => () => {
+      if (unsavedDraftRef.current !== null) {
+        storeDraft(unsavedDraftRef.current);
+      }
+    },
+    [],
+  );
 
   const clearFieldError = (field: keyof FormErrors) => {
     setFormErrors((currentErrors) => ({
@@ -1123,7 +1191,6 @@ export default function NewResumePage() {
 
       setSavedResumeId(currentResumeId);
       localStorage.setItem(SAVED_RESUME_ID_KEY, currentResumeId);
-      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(resumeDraft));
 
       showSaveMessage(
         savedResumeId && result.response.status !== 201
@@ -1146,7 +1213,9 @@ export default function NewResumePage() {
 
   const handleClearDraft = () => {
     localStorage.removeItem(DRAFT_STORAGE_KEY);
+    localStorage.removeItem(PENDING_AI_DRAFT_KEY);
     localStorage.removeItem(SAVED_RESUME_ID_KEY);
+    setStoredDraft(null);
     setSavedResumeId(null);
     setFullName("");
     setJobTitle("");
@@ -1196,6 +1265,12 @@ export default function NewResumePage() {
                 {saveMessage}
               </span>
             )}
+
+            <SaveStatusPill
+              isSaving={isSaving}
+              hasUnsavedChanges={hasUnsavedChanges}
+              savedHint="Saved in this browser. Use Save Draft to save to your account."
+            />
 
             <button
               type="button"
