@@ -88,7 +88,11 @@ export default function NewResumePage() {
   const [saveMessageType, setSaveMessageType] = useState<"success" | "error">(
     "success",
   );
+  const saveMessageTimerRef = useRef<number | null>(null);
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
+  // The state updates on the next render, so the ref is what blocks a second click
+  const isDownloadingRef = useRef(false);
   const resumePreviewRef = useRef<HTMLDivElement>(null);
   const resumeContentRef = useRef<HTMLDivElement>(null);
   const [resumeScale, setResumeScale] = useState(1);
@@ -691,6 +695,7 @@ export default function NewResumePage() {
       downloadBlob(pdfBlob, `${getResumeFileName()}.pdf`);
     } catch (error) {
       console.error("PDF generation failed:", error);
+      throw error;
     } finally {
       // Restore dynamic scale to maintain correct live preview rendering in builder view
       contentEl.style.transform = originalTransform;
@@ -805,8 +810,10 @@ export default function NewResumePage() {
   };
 
   const handleDownload = async (format: "pdf" | "docx" | "word" | "pptx") => {
-    if (!ensureExportReady()) return;
+    if (isDownloadingRef.current || !ensureExportReady()) return;
 
+    isDownloadingRef.current = true;
+    setIsDownloading(true);
     setDownloadMenuOpen(false);
     showSaveMessage("Preparing download...", "success");
 
@@ -818,6 +825,9 @@ export default function NewResumePage() {
       showSaveMessage("Download ready", "success");
     } catch {
       showSaveMessage("Download failed. Please try again.", "error");
+    } finally {
+      isDownloadingRef.current = false;
+      setIsDownloading(false);
     }
   };
 
@@ -928,10 +938,23 @@ export default function NewResumePage() {
     setSaveMessage(message);
     setSaveMessageType(type);
 
-    window.setTimeout(() => {
+    // An older timer must not hide this newer message
+    if (saveMessageTimerRef.current !== null) {
+      window.clearTimeout(saveMessageTimerRef.current);
+    }
+    saveMessageTimerRef.current = window.setTimeout(() => {
+      saveMessageTimerRef.current = null;
       setSaveMessage("");
     }, 2800);
   };
+
+  useEffect(() => {
+    return () => {
+      if (saveMessageTimerRef.current !== null) {
+        window.clearTimeout(saveMessageTimerRef.current);
+      }
+    };
+  }, []);
 
   const updateEducation = (
     id: string,
@@ -1307,11 +1330,17 @@ export default function NewResumePage() {
                   if (!ensureExportReady()) return;
                   setDownloadMenuOpen((current) => !current);
                 }}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800"
-                aria-label="Download resume"
-                title="Download resume"
+                disabled={isDownloading}
+                aria-busy={isDownloading}
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60"
+                aria-label={isDownloading ? "Preparing download" : "Download resume"}
+                title={isDownloading ? "Preparing download" : "Download resume"}
               >
-                <Download className="h-4 w-4" />
+                {isDownloading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
               </button>
 
               {downloadMenuOpen && (
