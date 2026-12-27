@@ -14,6 +14,10 @@ import {
   TextAreaField,
 } from "@/builder/components/ResumeFormFields";
 import {
+  SaveStatusPill,
+  useUnsavedChangesWarning,
+} from "@/builder/components/SaveStatus";
+import {
   createCertification,
   createEducation,
   createExperience,
@@ -87,6 +91,11 @@ export default function EditResumePage() {
     projects?: string;
     certifications?: string;
   }>({});
+  const [savedContent, setSavedContent] = useState<string | null>(null);
+
+  const content = JSON.stringify([form, skillsText]);
+  const hasUnsavedChanges = savedContent !== null && content !== savedContent;
+  useUnsavedChangesWarning(hasUnsavedChanges);
 
   useEffect(() => {
     let isMounted = true;
@@ -117,7 +126,7 @@ export default function EditResumePage() {
 
         const loadedResume = data.resume;
 
-        setForm({
+        const loadedForm: ResumeForm = {
           title: loadedResume.title || "Untitled Resume",
           fullName: loadedResume.fullName || "",
           jobTitle: loadedResume.jobTitle || "",
@@ -129,9 +138,12 @@ export default function EditResumePage() {
           projects: normalizeProjects(loadedResume.projects),
           skills: normalizeSkills(loadedResume.skills),
           certifications: normalizeCertifications(loadedResume.certifications),
-        });
+        };
+        const loadedSkillsText = loadedForm.skills.join("\n");
 
-        setSkillsText(normalizeSkills(loadedResume.skills).join("\n"));
+        setForm(loadedForm);
+        setSkillsText(loadedSkillsText);
+        setSavedContent(JSON.stringify([loadedForm, loadedSkillsText]));
       } catch (error) {
         console.error("Failed to load resume:", error);
 
@@ -274,6 +286,7 @@ export default function EditResumePage() {
         throw new Error(data.message || "Unable to update this resume.");
       }
 
+      setSavedContent(content);
       setMessage("Resume updated successfully.");
       setIsError(false);
 
@@ -324,6 +337,13 @@ export default function EditResumePage() {
               Update the saved information and keep the same database record.
             </p>
           </div>
+
+          {savedContent !== null && (
+            <SaveStatusPill
+              isSaving={isSaving}
+              hasUnsavedChanges={hasUnsavedChanges}
+            />
+          )}
         </div>
 
         {message && (
