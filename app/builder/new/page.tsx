@@ -24,6 +24,7 @@ import {
   TextAreaField,
 } from "@/builder/components/ResumeFormFields";
 import { PricingModal } from "@/components/PricingModal";
+import { createPdfFromJpeg } from "@/lib/pdf-export";
 import {
   createCertification,
   createEducation,
@@ -57,123 +58,6 @@ type FormErrors = {
 
 const DRAFT_STORAGE_KEY = "ai-resume-builder-draft";
 const SAVED_RESUME_ID_KEY = "ai-resume-builder-saved-resume-id";
-
-const createPdfFromJpeg = async (
-  jpegBlob: Blob,
-  imageWidth: number,
-  imageHeight: number,
-  links: Array<{ url: string; left: number; top: number; width: number; height: number }> = [],
-) => {
-  const jpegBytes = new Uint8Array(await jpegBlob.arrayBuffer());
-  const pageWidth = 595.28; // Standard A4 width in points
-  const pageHeight = 841.89; // Standard A4 height in points
-  
-  // Calculate scaling factors to fit image within A4 bounds
-  const scale = Math.min(pageWidth / imageWidth, pageHeight / imageHeight);
-  const drawWidth = imageWidth * scale;
-  const drawHeight = imageHeight * scale;
-  const offsetX = (pageWidth - drawWidth) / 2;
-  const offsetY = (pageHeight - drawHeight) / 2;
-
-  const encoder = new TextEncoder();
-  const chunks: Uint8Array[] = [];
-  const offsets: number[] = [0];
-  let byteLength = 0;
-
-  // Append text segment to the output array
-  const pushText = (value: string) => {
-    const bytes = encoder.encode(value);
-    chunks.push(bytes);
-    byteLength += bytes.length;
-  };
-
-  // Append binary bytes directly (useful for jpeg data)
-  const pushBytes = (value: Uint8Array) => {
-    chunks.push(value);
-    byteLength += value.length;
-  };
-
-  // Track byte offsets for the cross-reference (xref) table
-  const startObject = (id: number) => {
-    offsets[id] = byteLength;
-    pushText(`${id} 0 obj\n`);
-  };
-
-  // Write PDF magic header
-  pushText("%PDF-1.4\n");
-
-  // Root Catalog object referencing the pages tree
-  startObject(1);
-  pushText("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-
-  // Pages tree containing our single page
-  startObject(2);
-  pushText("<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
-
-  // Page layout linking content stream, image resource, and hyperlink annotations
-  startObject(3);
-  let pageObj = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R`;
-  if (links.length > 0) {
-    const annotIds = links.map((_, i) => `${6 + i} 0 R`).join(" ");
-    pageObj += ` /Annots [${annotIds}]`;
-  }
-  pageObj += " >>\nendobj\n";
-  pushText(pageObj);
-
-  // Embed the high-resolution JPEG binary stream inside the page structure
-  startObject(4);
-  pushText(
-    `<< /Type /XObject /Subtype /Image /Width ${imageWidth} /Height ${imageHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`,
-  );
-  pushBytes(jpegBytes);
-  pushText("\nendstream\nendobj\n");
-
-  // Graphics matrix setup mapping image space size and offset inside standard A4 point bounds
-  const content = `q\n${drawWidth.toFixed(2)} 0 0 ${drawHeight.toFixed(2)} ${offsetX.toFixed(2)} ${offsetY.toFixed(2)} cm\n/Im0 Do\nQ\n`;
-  const contentBytes = encoder.encode(content);
-
-  startObject(5);
-  pushText(`<< /Length ${contentBytes.length} >>\nstream\n`);
-  pushBytes(contentBytes);
-  pushText("endstream\nendobj\n");
-
-  // Map DOM relative link rectangles to the PDF coordinates systems (inverts Y axis)
-  links.forEach((link, i) => {
-    startObject(6 + i);
-    const domWidth = imageWidth / 2;
-    const domHeight = imageHeight / 2;
-    const scaleX = pageWidth / domWidth;
-    const scaleY = pageHeight / domHeight;
-
-    const pdfLeft = link.left * scaleX;
-    const pdfTop = (domHeight - (link.top + link.height)) * scaleY;
-    const pdfRight = (link.left + link.width) * scaleX;
-    const pdfBottom = (domHeight - link.top) * scaleY;
-
-    // Prevent URL string characters from breaking PDF syntax
-    const safeUrl = link.url.replace(/[()]/g, "\\$&");
-
-    pushText(
-      `<< /Type /Annot /Subtype /Link /Rect [${pdfLeft.toFixed(2)} ${pdfTop.toFixed(2)} ${pdfRight.toFixed(2)} ${pdfBottom.toFixed(2)}] /Border [0 0 0] /A << /S /URI /URI (${safeUrl}) >> >>\nendobj\n`,
-    );
-  });
-
-  // Write Xref and trailer sections wrapping up the document
-  const xrefOffset = byteLength;
-  const totalObjects = 5 + links.length;
-  pushText(`xref\n0 ${totalObjects + 1}\n0000000000 65535 f \n`);
-  for (let index = 1; index <= totalObjects; index += 1) {
-    pushText(`${String(offsets[index]).padStart(10, "0")} 00000 n \n`);
-  }
-
-  pushText(
-    `trailer\n<< /Size ${totalObjects + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`,
-  );
-
-  return new Blob(chunks.map((chunk) => Uint8Array.from(chunk)), {
-    type: "application/pdf",
-  });
-};
 
 export default function NewResumePage() {
   const router = useRouter();
