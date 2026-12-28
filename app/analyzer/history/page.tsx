@@ -2,7 +2,7 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSession } from "next-auth/react";
@@ -319,28 +319,24 @@ export default function AnalysisHistoryPage() {
     [page, totalPages],
   );
 
-  useEffect(() => {
-    const checkSession = async () => {
-      const session = await getSession();
-
-      if (!session) {
-        router.replace("/login");
-      }
-    };
-
-    void checkSession();
-  }, [router]);
-
-  useEffect(() => {
-    const loadAnalyses = async () => {
+  const loadAnalyses = useCallback(
+    async (targetPage: number) => {
       setIsLoading(true);
       setMessage("");
+      let isRedirecting = false;
 
       try {
         const response = await fetch(
-          `/api/analyses?page=${page}&limit=${PAGE_LIMIT}`,
+          `/api/analyses?page=${targetPage}&limit=${PAGE_LIMIT}`,
           { cache: "no-store" },
         );
+
+        if (response.status === 401) {
+          isRedirecting = true;
+          router.replace("/login");
+          return;
+        }
+
         const data = (await response.json()) as AnalysisHistoryResponse;
 
         if (!response.ok || !data.success) {
@@ -357,12 +353,56 @@ export default function AnalysisHistoryPage() {
             : "Unable to load analysis history.",
         );
       } finally {
-        setIsLoading(false);
+        if (!isRedirecting) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [router],
+  );
+
+  const handleRefresh = async () => {
+    const session = await getSession();
+
+    if (!session?.user?.email) {
+      router.replace("/login");
+      return;
+    }
+
+    await loadAnalyses(page);
+  };
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const verifyAndLoad = async () => {
+      try {
+        const session = await getSession();
+
+        if (!isMounted) {
+          return;
+        }
+
+        if (!session?.user?.email) {
+          router.replace("/login");
+          return;
+        }
+
+        await loadAnalyses(page);
+      } catch (error) {
+        console.error("Failed to verify session:", error);
+        if (isMounted) {
+          router.replace("/login");
+        }
       }
     };
 
-    void loadAnalyses();
-  }, [page]);
+    void verifyAndLoad();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [page, router, loadAnalyses]);
 
   const handleDelete = async (analysisId: string) => {
     const confirmed = window.confirm(
@@ -379,6 +419,10 @@ export default function AnalysisHistoryPage() {
         `/api/analyses?id=${encodeURIComponent(analysisId)}`,
         { method: "DELETE" },
       );
+      if (response.status === 401) {
+        router.replace("/login");
+        return;
+      }
       const data = (await response.json()) as AnalysisHistoryResponse;
 
       if (!response.ok || !data.success) {
@@ -534,10 +578,11 @@ export default function AnalysisHistoryPage() {
 
             <button
               type="button"
-              onClick={() => window.location.reload()}
-              className="inline-flex h-12 items-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.035] px-4 text-sm font-medium text-zinc-200 transition hover:border-white/[0.16] hover:bg-white/[0.06]"
+              onClick={() => void handleRefresh()}
+              disabled={isLoading}
+              className="inline-flex h-12 items-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.035] px-4 text-sm font-medium text-zinc-200 transition hover:border-white/[0.16] hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <RotateCcw className="h-4 w-4" />
+              <RotateCcw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
               Refresh
             </button>
           </div>
@@ -550,13 +595,53 @@ export default function AnalysisHistoryPage() {
         )}
 
         {isLoading ? (
-          <div className="flex min-h-[420px] items-center justify-center rounded-[28px] border border-white/[0.08] bg-white/[0.025]">
-            <div className="text-center">
-              <Loader2 className="mx-auto h-7 w-7 animate-spin text-violet-300" />
-              <p className="mt-4 text-sm text-zinc-400">
-                Loading saved analyses...
-              </p>
-            </div>
+          <div
+            aria-label="Loading saved analyses"
+            aria-busy="true"
+            className="grid auto-rows-fr gap-5 lg:grid-cols-2"
+          >
+            {Array.from({ length: PAGE_LIMIT }).map((_, index) => (
+              <article
+                key={index}
+                className="flex h-full min-h-[430px] animate-pulse flex-col rounded-[26px] border border-white/[0.08] bg-[#0D0D10] p-5 shadow-[0_18px_50px_rgba(0,0,0,0.22)]"
+              >
+                <div className="flex min-h-[88px] items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="h-3.5 w-36 rounded bg-zinc-800" />
+                    <div className="mt-3 h-5 w-3/4 rounded bg-zinc-800" />
+                    <div className="mt-2 h-4 w-1/2 rounded bg-zinc-800/70" />
+                  </div>
+                  <div className="h-16 w-16 shrink-0 rounded-2xl bg-zinc-800" />
+                </div>
+
+                <div className="mt-5 min-h-[96px] space-y-2.5">
+                  <div className="h-3.5 w-full rounded bg-zinc-800/80" />
+                  <div className="h-3.5 w-full rounded bg-zinc-800/80" />
+                  <div className="h-3.5 w-5/6 rounded bg-zinc-800/80" />
+                  <div className="h-3.5 w-2/3 rounded bg-zinc-800/80" />
+                </div>
+
+                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4">
+                    <div className="h-3 w-16 rounded bg-zinc-800" />
+                    <div className="mt-3 h-4 w-24 rounded bg-zinc-800/80" />
+                  </div>
+                  <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4">
+                    <div className="h-3 w-16 rounded bg-zinc-800" />
+                    <div className="mt-3 h-4 w-24 rounded bg-zinc-800/80" />
+                  </div>
+                </div>
+
+                <div className="mt-auto flex flex-col gap-3 border-t border-white/[0.07] pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="h-3.5 w-32 rounded bg-zinc-800/70" />
+                  <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                    <div className="h-10 w-28 rounded-xl bg-zinc-800/80" />
+                    <div className="h-10 w-20 rounded-xl bg-zinc-800/80" />
+                    <div className="h-10 w-20 rounded-xl bg-zinc-800/80" />
+                  </div>
+                </div>
+              </article>
+            ))}
           </div>
         ) : analyses.length === 0 ? (
           <div className="flex min-h-[420px] flex-col items-center justify-center rounded-[28px] border border-dashed border-white/[0.12] bg-white/[0.02] px-6 text-center">
