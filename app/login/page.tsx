@@ -21,23 +21,35 @@ export default function LoginPage() {
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
   const [isForgotPasswordOpen, setIsForgotPasswordOpen] = useState(false);
 
+  const isAuthSubmitting = isSubmitting || isGoogleSubmitting;
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const prefillEmail = params.get("email");
-    if (prefillEmail) {
+
+        if (prefillEmail) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setEmail(prefillEmail);
     }
+
     const authError = params.get("error");
+
     if (authError) {
       const errorMessages: Record<string, string> = {
-        OAuthSignin: "Could not start Google Sign-In. Check GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.",
-        OAuthCallback: "Google Sign-In failed during callback. Check Authorized redirect URI in Google Cloud Console and NEXTAUTH_URL.",
-        OAuthAccountNotLinked: "This email is already registered with a different sign-in method.",
+        OAuthSignin:
+          "Could not start Google Sign-In. Check GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.",
+        OAuthCallback:
+          "Google Sign-In failed during callback. Check Authorized redirect URI in Google Cloud Console and NEXTAUTH_URL.",
+        OAuthAccountNotLinked:
+          "This email is already registered with a different sign-in method.",
         Configuration: "Google Sign-In is misconfigured on the server.",
         AccessDenied: "Access was denied during Google Sign-In.",
       };
+
       setErrors({
-        form: errorMessages[authError] || `Sign-in failed (${authError}). Please try again.`,
+        form:
+          errorMessages[authError] ||
+          `Sign-in failed (${authError}). Please try again.`,
       });
     }
   }, []);
@@ -70,8 +82,14 @@ export default function LoginPage() {
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
     event.preventDefault();
+
+    if (isAuthSubmitting) {
+      return;
+    }
 
     if (!validateForm()) {
       return;
@@ -106,13 +124,20 @@ export default function LoginPage() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (isAuthSubmitting) {
+      return;
+    }
+
     setIsGoogleSubmitting(true);
     setErrors({});
+
     try {
       await signIn("google", { callbackUrl: "/" });
     } catch (error) {
       console.error("Google sign in error:", error);
-      setErrors({ form: "Unable to start Google Sign-In. Please try again." });
+      setErrors({
+        form: "Unable to start Google Sign-In. Please try again.",
+      });
       setIsGoogleSubmitting(false);
     }
   };
@@ -124,9 +149,11 @@ export default function LoginPage() {
           <p className="text-sm font-medium uppercase tracking-[0.24em] text-zinc-500">
             Resume Intelligence Platform
           </p>
+
           <h1 className="mt-5 max-w-2xl text-5xl font-semibold leading-tight tracking-tight">
             Continue building resumes designed for both ATS systems and recruiters.
           </h1>
+
           <p className="mt-6 max-w-xl text-lg leading-8 text-zinc-400">
             Sign in to access saved resumes, continue unfinished drafts, and compare
             your profile against job descriptions.
@@ -139,6 +166,7 @@ export default function LoginPage() {
                 Keep multiple tailored resume versions under one account.
               </p>
             </div>
+
             <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
               <p className="text-sm font-semibold text-white">Job matching</p>
               <p className="mt-2 text-sm leading-6 text-zinc-500">
@@ -153,9 +181,11 @@ export default function LoginPage() {
             <p className="text-sm uppercase tracking-[0.22em] text-zinc-500">
               Welcome back
             </p>
+
             <h2 className="mt-3 text-3xl font-semibold tracking-tight">
               Sign in to your account
             </h2>
+
             <p className="mt-3 text-sm leading-6 text-zinc-400">
               Enter your email address or continue with your Google account.
             </p>
@@ -165,8 +195,8 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={handleGoogleSignIn}
-              disabled={isGoogleSubmitting}
-              className="inline-flex w-full items-center justify-center gap-3 rounded-xl border border-zinc-700 bg-zinc-950 px-5 py-3 font-medium text-white transition hover:border-zinc-500 hover:bg-zinc-900 disabled:opacity-60"
+              disabled={isAuthSubmitting}
+              className="inline-flex w-full items-center justify-center gap-3 rounded-xl border border-zinc-700 bg-zinc-950 px-5 py-3 font-medium text-white transition hover:border-zinc-500 hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isGoogleSubmitting ? (
                 <Loader2 className="h-5 w-5 animate-spin" />
@@ -190,6 +220,7 @@ export default function LoginPage() {
                   />
                 </svg>
               )}
+
               <span>Continue with Google</span>
             </button>
 
@@ -214,6 +245,7 @@ export default function LoginPage() {
               <span className="mb-2 block text-sm font-medium text-zinc-300">
                 Email address
               </span>
+
               <input
                 type="email"
                 value={email}
@@ -225,6 +257,7 @@ export default function LoginPage() {
                 placeholder="name@example.com"
                 className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none transition placeholder:text-zinc-600 focus:border-zinc-400"
               />
+
               {errors.email && (
                 <p className="mt-2 text-sm text-red-400">{errors.email}</p>
               )}
@@ -234,6 +267,7 @@ export default function LoginPage() {
               <span className="mb-2 block text-sm font-medium text-zinc-300">
                 Password
               </span>
+
               <div className="relative">
                 <input
                   type={showPassword ? "text" : "password"}
@@ -246,6 +280,7 @@ export default function LoginPage() {
                   placeholder="Enter your password"
                   className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 pr-12 text-white outline-none transition placeholder:text-zinc-600 focus:border-zinc-400"
                 />
+
                 <button
                   type="button"
                   onClick={() => setShowPassword((current) => !current)}
@@ -259,20 +294,13 @@ export default function LoginPage() {
                   )}
                 </button>
               </div>
+
               {errors.password && (
                 <p className="mt-2 text-sm text-red-400">{errors.password}</p>
               )}
             </label>
 
-            <div className="flex items-center justify-between gap-4 text-sm">
-              <label className="inline-flex items-center gap-2 text-zinc-400">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
-                />
-                Remember me
-              </label>
-
+            <div className="flex justify-end text-sm">
               <button
                 type="button"
                 onClick={() => setIsForgotPasswordOpen(true)}
@@ -284,7 +312,7 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isAuthSubmitting}
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -293,7 +321,7 @@ export default function LoginPage() {
           </form>
 
           <p className="mt-7 text-center text-sm text-zinc-500">
-            Don't have an account?{" "}
+            Don&apos;t have an account?{" "}
             <Link
               href="/register"
               className="font-medium text-sky-400 underline-offset-4 hover:text-sky-300 hover:underline"
