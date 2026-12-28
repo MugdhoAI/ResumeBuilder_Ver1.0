@@ -1203,7 +1203,7 @@ export default function AnalyzerPage() {
 
       {/* Intelligence Map — full width */}
       <div
-        className="relative min-h-[520px] w-full overflow-hidden rounded-3xl border border-zinc-800 bg-[#0a0a10]/80"
+        className="relative w-full overflow-hidden rounded-3xl border border-zinc-800 bg-[#0a0a10]/80"
         onClick={(event) => {
           if (event.target === event.currentTarget) {
             setSelectedGraphNode(null);
@@ -1211,12 +1211,12 @@ export default function AnalyzerPage() {
         }}
       >
         <div
-          className="relative h-full min-h-[520px] w-full"
+          className="relative w-full"
           onClick={(event) => event.stopPropagation()}
         >
           <ResumeIntelligenceMap
             analysis={analysis}
-            onSkillSelect={() => {}}
+            selectedNodeId={selectedGraphNode?.id}
             onNodeSelect={(node) => setSelectedGraphNode(node)}
           />
         </div>

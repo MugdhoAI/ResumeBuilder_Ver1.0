@@ -1,4 +1,4 @@
-import React, { useEffect, useId } from "react";
+import React, { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
 import { GraphNode } from "../utils/analysisToGraph";
 
@@ -14,6 +14,11 @@ export const NodeDetailDrawer: React.FC<NodeDetailDrawerProps> = ({
   selectedNode,
 }) => {
   const titleId = useId();
+  const closeButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (isOpen) closeButton.current?.focus();
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -42,14 +47,19 @@ export const NodeDetailDrawer: React.FC<NodeDetailDrawerProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="fixed bottom-0 left-0 right-0 z-50 h-[60vh] rounded-t-3xl border-t border-white/[0.08] bg-[#0d0d12]/95 backdrop-blur-2xl shadow-2xl transition-transform lg:bottom-auto lg:left-auto lg:right-5 lg:top-[5%] lg:h-[90vh] lg:w-80 lg:rounded-3xl lg:border lg:border-white/[0.08]"
+        className="fixed bottom-0 left-0 right-0 z-50 h-[60vh] overflow-y-auto wrap-anywhere rounded-t-3xl border-t border-white/[0.08] bg-[#0d0d12]/95 backdrop-blur-2xl shadow-2xl transition-transform lg:bottom-auto lg:left-auto lg:right-5 lg:top-[5%] lg:h-[90vh] lg:w-80 lg:rounded-3xl lg:border lg:border-white/[0.08]"
       >
         <div className="flex items-center justify-between border-b border-white/[0.08] p-5">
           <h2 id={titleId} className="text-lg font-semibold text-white">Node Detail</h2>
-          <button 
+          <button
+            ref={closeButton}
+            onKeyDown={(event) => {
+              // Keep focus on the only interactive control in the modal.
+              if (event.key === "Tab") event.preventDefault();
+            }}
             onClick={onClose}
             aria-label="Close node detail drawer"
-            className="rounded-full p-2 text-zinc-400 transition hover:bg-white/[0.06] hover:text-white"
+            className="rounded-full p-2 text-zinc-400 transition hover:bg-white/[0.06] hover:text-white focus-visible:outline-2 focus-visible:outline-violet-300"
           >
             <X size={18} />
           </button>
