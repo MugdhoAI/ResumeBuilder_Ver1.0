@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { analysisToGraph, GraphNode } from '../utils/analysisToGraph';
 
 type ResumeIntelligenceMapProps = {
@@ -10,6 +10,7 @@ type ResumeIntelligenceMapProps = {
     missingKeywords: string[];
     summary: string;
   };
+  selectedNodeId?: string;
   onSkillSelect?: (skill: string) => void;
   onNodeSelect?: (node: GraphNode | null) => void;
 };
@@ -31,11 +32,28 @@ function getColor(category: string) {
 
 export const ResumeIntelligenceMap: React.FC<ResumeIntelligenceMapProps> = ({
   analysis,
+  selectedNodeId,
   onSkillSelect,
   onNodeSelect,
 }) => {
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [hoverNodeId, setHoverNodeId] = useState<string | null>(null);
+
+  const mapRef = useRef<HTMLDivElement>(null);
+  const previousSelection = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    const previousId = previousSelection.current;
+    previousSelection.current = selectedNodeId;
+    if (!previousId || selectedNodeId) return;
+
+    // The drawer may have stayed open while the list and graph swapped visibility.
+    const targets = mapRef.current?.querySelectorAll<HTMLButtonElement | SVGGElement>(
+      `[data-node-id="${CSS.escape(previousId)}"]`,
+    );
+    targets?.forEach((target) => {
+      if (target.getClientRects().length) target.focus();
+    });
+  }, [selectedNodeId]);
 
   const { nodes, links } = analysisToGraph(analysis);
 
@@ -107,10 +125,8 @@ export const ResumeIntelligenceMap: React.FC<ResumeIntelligenceMapProps> = ({
 
   const handleNodeClick = (node: GraphNode) => {
     if (selectedNodeId === node.id) {
-      setSelectedNodeId(null);
       onNodeSelect?.(null);
     } else {
-      setSelectedNodeId(node.id);
       onNodeSelect?.(node);
       if (onSkillSelect && (node.category === 'matched' || node.category === 'missing')) {
         onSkillSelect(node.label);
@@ -118,13 +134,41 @@ export const ResumeIntelligenceMap: React.FC<ResumeIntelligenceMapProps> = ({
     }
   };
 
+  const nodeLabel = (node: GraphNode) => {
+    if (node.id === 'resume') return `${node.label} · ATS ${analysis.atsScore}/100`;
+    if (node.id === node.category) return node.label;
+    if (node.id.endsWith('-more')) return `${node.category}: ${node.label}`;
+    return node.info ?? node.label;
+  };
+
   return (
-    <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
+    <div ref={mapRef} className="@container">
+      <div className="grid gap-2 p-4 @min-[900px]:hidden">
+        {nodes.map((node) => (
+          <button
+            key={node.id}
+            data-node-id={node.id}
+            type="button"
+            aria-label={nodeLabel(node)}
+            aria-haspopup="dialog"
+            onClick={() => handleNodeClick(node)}
+            className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-violet-300 ${
+              node.id === node.category ? 'bg-white/5 font-semibold' : 'pl-7 text-sm text-zinc-200'
+            }`}
+          >
+            <span
+              className="size-3 shrink-0 rounded-full"
+              style={{ backgroundColor: getColor(node.category).stroke }}
+            />
+            <span className="wrap-anywhere">
+              {node.id === 'resume' ? nodeLabel(node) : node.label}
+            </span>
+          </button>
+        ))}
+      </div>
       <svg
-        width="100%"
-        height="100%"
-        viewBox={`0 0 ${width} ${height}`}
-        className="select-none"
+        viewBox={`0 -60 ${width} ${height + 120}`}
+        className="mx-auto hidden w-full max-w-[1100px] select-none @min-[900px]:block"
       >
         <defs>
           <radialGradient id="center-glow" cx="50%" cy="50%" r="50%">
@@ -226,12 +270,30 @@ export const ResumeIntelligenceMap: React.FC<ResumeIntelligenceMapProps> = ({
               onMouseEnter={() => setHoverNodeId(node.id)}
               onMouseLeave={() => setHoverNodeId(null)}
               onClick={() => handleNodeClick(node)}
-              className="cursor-pointer"
+              data-node-id={node.id}
+              role="button"
+              tabIndex={0}
+              aria-label={nodeLabel(node)}
+              aria-haspopup="dialog"
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  if (!event.repeat) handleNodeClick(node);
+                }
+              }}
+              className="group cursor-pointer focus-visible:opacity-100! focus-visible:outline-none"
               style={{
                 opacity: dimmed ? 0.22 : 1,
                 transition: 'transform 0.25s ease-out, opacity 0.25s ease-out',
               }}
             >
+              <circle
+                r={r + 6}
+                fill="none"
+                stroke="white"
+                strokeWidth={3}
+                className="hidden group-focus-visible:block"
+              />
               {/* Outer Glow Halo on Hover / Active */}
               {(active || hovered) && (
                 <circle
