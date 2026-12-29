@@ -1,0 +1,34 @@
+name: Feature request
+description: Suggest an improvement to the resume builder.
+title: "[Feature]: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or user need
+      description: What would this improvement help users accomplish?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the suggested UI or API changes and how they would work.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: difficulty
+    attributes:
+      label: Suggested difficulty
+      options:
+        - Unsure
+        - Beginner
+        - Intermediate
+        - Advanced
+    validations:
+      required: true
