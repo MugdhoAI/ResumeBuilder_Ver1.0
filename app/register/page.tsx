@@ -1,8 +1,9 @@
+
 "use client";
 
 import Link from "next/link";
 import { signIn } from "next-auth/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Loader2, Eye, EyeOff, CheckCircle2 } from "lucide-react";
 
 type RegisterErrors = {
@@ -26,6 +27,10 @@ export default function RegisterPage() {
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
+  // Prevent simultaneous authentication requests.
+  const authInProgressRef = useRef(false);
+  const isAuthSubmitting = isSubmitting || isGoogleSubmitting;
+
   const clearError = (field: keyof RegisterErrors) => {
     setErrors((current) => ({
       ...current,
@@ -43,6 +48,7 @@ export default function RegisterPage() {
     }
 
     const trimmedEmail = email.trim();
+
     if (!trimmedEmail) {
       nextErrors.email = "Email address is required.";
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
@@ -62,6 +68,11 @@ export default function RegisterPage() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (authInProgressRef.current) {
+      return;
+    }
+
+    authInProgressRef.current = true;
     setIsGoogleSubmitting(true);
     setErrors({});
     setAlreadyExists(false);
@@ -73,6 +84,7 @@ export default function RegisterPage() {
       setErrors({
         form: "Unable to connect to Google Sign-In right now. Please try again.",
       });
+      authInProgressRef.current = false;
       setIsGoogleSubmitting(false);
     }
   };
@@ -80,16 +92,22 @@ export default function RegisterPage() {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
+    if (authInProgressRef.current) {
+      return;
+    }
+
     if (!validateForm()) {
       return;
     }
 
+    authInProgressRef.current = true;
     setIsSubmitting(true);
     setErrors({});
     setAlreadyExists(false);
 
     try {
       const cleanEmail = email.trim().toLowerCase();
+
       const res = await fetch("/api/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -106,6 +124,7 @@ export default function RegisterPage() {
         if (data.alreadyExists) {
           setAlreadyExists(true);
         }
+
         setErrors({
           form: data.message || "Unable to create account.",
         });
@@ -114,7 +133,7 @@ export default function RegisterPage() {
 
       setIsSuccess(true);
 
-      // Automatically sign in the newly created user for seamless access
+      // Automatically sign in the newly created user.
       const signInRes = await signIn("credentials", {
         email: cleanEmail,
         password: password.trim(),
@@ -132,6 +151,7 @@ export default function RegisterPage() {
         form: "Network error while creating your account. Please try again.",
       });
     } finally {
+      authInProgressRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -143,9 +163,11 @@ export default function RegisterPage() {
           <p className="text-sm font-medium uppercase tracking-[0.24em] text-zinc-500">
             Resume Intelligence Platform
           </p>
+
           <h1 className="mt-5 max-w-2xl text-5xl font-semibold leading-tight tracking-tight">
             Create your account in seconds and start building ATS-ready resumes.
           </h1>
+
           <p className="mt-6 max-w-xl text-lg leading-8 text-zinc-400">
             Sign up with Google in one click or use your email and password — no phone
             number required.
@@ -158,6 +180,7 @@ export default function RegisterPage() {
                 Use your Google account to create or access your profile anytime.
               </p>
             </div>
+
             <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
               <p className="text-sm font-semibold text-white">Saved drafts</p>
               <p className="mt-2 text-sm leading-6 text-zinc-500">
@@ -173,7 +196,9 @@ export default function RegisterPage() {
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
                 <CheckCircle2 className="h-7 w-7" />
               </div>
+
               <h2 className="mt-5 text-2xl font-semibold">Account created!</h2>
+
               <p className="mt-2 text-sm text-zinc-400">
                 Signing you in and taking you to your workspace...
               </p>
@@ -184,9 +209,11 @@ export default function RegisterPage() {
                 <p className="text-sm uppercase tracking-[0.22em] text-zinc-500">
                   Get started
                 </p>
+
                 <h2 className="mt-3 text-3xl font-semibold tracking-tight">
                   Create your account
                 </h2>
+
                 <p className="mt-3 text-sm leading-6 text-zinc-400">
                   Continue with Google or sign up with your email — no phone number needed.
                 </p>
@@ -196,8 +223,8 @@ export default function RegisterPage() {
                 <button
                   type="button"
                   onClick={handleGoogleSignIn}
-                  disabled={isGoogleSubmitting}
-                  className="inline-flex w-full items-center justify-center gap-3 rounded-xl border border-zinc-700 bg-zinc-950 px-5 py-3 font-medium text-white transition hover:border-zinc-500 hover:bg-zinc-900 disabled:opacity-60"
+                  disabled={isAuthSubmitting}
+                  className="inline-flex w-full items-center justify-center gap-3 rounded-xl border border-zinc-700 bg-zinc-950 px-5 py-3 font-medium text-white transition hover:border-zinc-500 hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isGoogleSubmitting ? (
                     <Loader2 className="h-5 w-5 animate-spin" />
@@ -221,6 +248,7 @@ export default function RegisterPage() {
                       />
                     </svg>
                   )}
+
                   <span>Continue with Google</span>
                 </button>
 
@@ -238,6 +266,7 @@ export default function RegisterPage() {
                     className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm leading-6 text-red-300"
                   >
                     <p>{errors.form}</p>
+
                     {alreadyExists && (
                       <Link
                         href={`/login?email=${encodeURIComponent(email.trim().toLowerCase())}`}
@@ -253,6 +282,7 @@ export default function RegisterPage() {
                   <span className="mb-2 block text-sm font-medium text-zinc-300">
                     Full name
                   </span>
+
                   <input
                     type="text"
                     value={name}
@@ -264,6 +294,7 @@ export default function RegisterPage() {
                     placeholder="John Doe"
                     className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none transition placeholder:text-zinc-600 focus:border-zinc-400"
                   />
+
                   {errors.name && (
                     <p className="mt-2 text-sm text-red-400">{errors.name}</p>
                   )}
@@ -273,6 +304,7 @@ export default function RegisterPage() {
                   <span className="mb-2 block text-sm font-medium text-zinc-300">
                     Email address
                   </span>
+
                   <input
                     type="email"
                     value={email}
@@ -284,6 +316,7 @@ export default function RegisterPage() {
                     placeholder="name@example.com"
                     className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none transition placeholder:text-zinc-600 focus:border-zinc-400"
                   />
+
                   {errors.email && (
                     <p className="mt-2 text-sm text-red-400">{errors.email}</p>
                   )}
@@ -293,6 +326,7 @@ export default function RegisterPage() {
                   <span className="mb-2 block text-sm font-medium text-zinc-300">
                     Password
                   </span>
+
                   <div className="relative">
                     <input
                       type={showPassword ? "text" : "password"}
@@ -305,6 +339,7 @@ export default function RegisterPage() {
                       placeholder="At least 8 characters"
                       className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 pr-12 text-white outline-none transition placeholder:text-zinc-600 focus:border-zinc-400"
                     />
+
                     <button
                       type="button"
                       onClick={() => setShowPassword((current) => !current)}
@@ -318,6 +353,7 @@ export default function RegisterPage() {
                       )}
                     </button>
                   </div>
+
                   {errors.password && (
                     <p className="mt-2 text-sm text-red-400">{errors.password}</p>
                   )}
@@ -327,6 +363,7 @@ export default function RegisterPage() {
                   <span className="mb-2 block text-sm font-medium text-zinc-300">
                     Confirm password
                   </span>
+
                   <div className="relative">
                     <input
                       type={showConfirmPassword ? "text" : "password"}
@@ -339,6 +376,7 @@ export default function RegisterPage() {
                       placeholder="Re-enter your password"
                       className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 pr-12 text-white outline-none transition placeholder:text-zinc-600 focus:border-zinc-400"
                     />
+
                     <button
                       type="button"
                       onClick={() => setShowConfirmPassword((current) => !current)}
@@ -354,6 +392,7 @@ export default function RegisterPage() {
                       )}
                     </button>
                   </div>
+
                   {errors.confirmPassword && (
                     <p className="mt-2 text-sm text-red-400">
                       {errors.confirmPassword}
@@ -363,7 +402,7 @@ export default function RegisterPage() {
 
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isAuthSubmitting}
                   className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
