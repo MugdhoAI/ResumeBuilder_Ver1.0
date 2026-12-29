@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { getSession } from "next-auth/react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
   Download,
@@ -44,6 +46,7 @@ type ResumesResponse = {
  * ──────────────────────────────────────────────────────────────────────────────
  */
 export default function ResumesPage() {
+  const router = useRouter();
   const [resumes, setResumes] = useState<SavedResume[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
@@ -52,15 +55,22 @@ export default function ResumesPage() {
   /**
    * Fetches all saved resumes associated with the authenticated user account.
    */
-  const loadResumes = async () => {
+  const loadResumes = useCallback(async () => {
     setIsLoading(true);
     setError("");
+    let isRedirecting = false;
 
     try {
       const response = await fetch("/api/resumes", {
         method: "GET",
         cache: "no-store",
       });
+
+      if (response.status === 401) {
+        isRedirecting = true;
+        router.replace("/login");
+        return;
+      }
 
       const rawResponse = await response.text();
 
@@ -84,8 +94,24 @@ export default function ResumesPage() {
           : "Unable to connect to the server.",
       );
     } finally {
-      setIsLoading(false);
+      if (!isRedirecting) {
+        setIsLoading(false);
+      }
     }
+  }, [router]);
+
+  /**
+   * Re-verifies the user session before refreshing saved resumes.
+   */
+  const handleRefresh = async () => {
+    const session = await getSession();
+
+    if (!session?.user?.email) {
+      router.replace("/login");
+      return;
+    }
+
+    await loadResumes();
   };
 
   /**
@@ -108,6 +134,11 @@ export default function ResumesPage() {
         `/api/resumes?id=${encodeURIComponent(resumeId)}`,
         { method: "DELETE" },
       );
+
+      if (response.status === 401) {
+        router.replace("/login");
+        return;
+      }
 
       const rawResponse = await response.text();
 
@@ -141,10 +172,38 @@ export default function ResumesPage() {
     }
   };
 
-  // Load user resumes on component mount
+  // Verify user session before loading resumes on component mount
   useEffect(() => {
-    void loadResumes();
-  }, []);
+    let isMounted = true;
+
+    const verifyAndLoad = async () => {
+      try {
+        const session = await getSession();
+
+        if (!isMounted) {
+          return;
+        }
+
+        if (!session?.user?.email) {
+          router.replace("/login");
+          return;
+        }
+
+        await loadResumes();
+      } catch (err) {
+        console.error("Failed to verify session:", err);
+        if (isMounted) {
+          router.replace("/login");
+        }
+      }
+    };
+
+    void verifyAndLoad();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [loadResumes, router]);
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-zinc-950 px-5 py-8 text-white">
@@ -216,7 +275,7 @@ export default function ResumesPage() {
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
-              onClick={loadResumes}
+              onClick={() => void handleRefresh()}
               disabled={isLoading}
               className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-60"
             >
@@ -235,13 +294,62 @@ export default function ResumesPage() {
         </div>
 
         {/* List content states (Loading / Error / Empty / Grid) */}
-        {isLoading ? (
-          <div className="flex min-h-[420px] items-center justify-center">
-            <div className="flex items-center gap-3 text-sm text-zinc-400">
-              <Loader2 className="h-5 w-5 animate-spin" />
-              Loading your resumes...
-            </div>
-          </div>
+                {isLoading ? (
+          <section
+            aria-label="Loading saved resumes"
+            aria-busy="true"
+            className="mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-3"
+          >
+            {Array.from({ length: 6 }).map((_, index) => (
+              <article
+                key={index}
+                className="animate-pulse rounded-[28px] border border-white/[0.08] bg-[linear-gradient(145deg,rgba(24,24,27,0.98),rgba(9,9,11,0.96))] p-5 shadow-[0_22px_70px_rgba(0,0,0,0.34)]"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-3 flex gap-2">
+                      <div className="h-5 w-16 rounded-full bg-zinc-800" />
+                      <div className="h-5 w-24 rounded-full bg-zinc-800/80" />
+                    </div>
+                    <div className="h-6 w-3/4 rounded-lg bg-zinc-800" />
+                    <div className="mt-2 h-4 w-1/2 rounded-lg bg-zinc-800/70" />
+                  </div>
+                  <div className="h-11 w-11 shrink-0 rounded-2xl bg-zinc-800" />
+                </div>
+
+                <div className="mt-5 grid grid-cols-2 gap-3">
+                  <div className="rounded-2xl border border-white/[0.06] bg-white/[0.025] p-3.5">
+                    <div className="h-2.5 w-16 rounded bg-zinc-800" />
+                    <div className="mt-3 h-4 w-24 rounded bg-zinc-800/80" />
+                  </div>
+                  <div className="rounded-2xl border border-white/[0.06] bg-white/[0.025] p-3.5">
+                    <div className="h-2.5 w-14 rounded bg-zinc-800" />
+                    <div className="mt-3 h-4 w-28 rounded bg-zinc-800/80" />
+                  </div>
+                </div>
+
+                <div className="mt-4 rounded-2xl border border-white/[0.06] bg-black/20 p-4">
+                  <div className="h-2.5 w-32 rounded bg-zinc-800" />
+                  <div className="mt-3 min-h-[66px] space-y-2.5">
+                    <div className="h-3.5 w-full rounded bg-zinc-800/80" />
+                    <div className="h-3.5 w-5/6 rounded bg-zinc-800/80" />
+                    <div className="h-3.5 w-2/3 rounded bg-zinc-800/80" />
+                  </div>
+                </div>
+
+                <div className="mt-5 space-y-2 border-t border-white/[0.07] pt-4">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="h-9 rounded-xl bg-zinc-800/80" />
+                    <div className="h-9 rounded-xl bg-zinc-800/80" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="h-9 rounded-xl bg-zinc-800/80" />
+                    <div className="h-9 rounded-xl bg-zinc-800/80" />
+                  </div>
+                </div>
+              </article>
+            ))}
+          </section>
         ) : error ? (
           <div className="mt-8 rounded-2xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-red-300">
             {error}
